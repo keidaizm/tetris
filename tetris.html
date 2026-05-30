@@ -23,6 +23,7 @@
     font-family: 'Orbitron', sans-serif;
     color: #fff;
     overflow: hidden;
+    touch-action: manipulation;
     background:
       radial-gradient(circle at 50% 40%, var(--bg-1), var(--bg-2) 70%, #11032e 100%);
   }
@@ -173,6 +174,7 @@
     width: 100%;
     gap: 8px;
     grid-template-columns: repeat(4, 1fr);
+    touch-action: none;
   }
   .touch button {
     font-family: 'Orbitron', sans-serif;
@@ -184,6 +186,9 @@
     border-radius: 12px;
     padding: 16px 0;
     cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .touch button:active { background: rgba(255,255,255,0.22); }
   .touch .wide { grid-column: span 2; }
@@ -200,6 +205,12 @@
   @media (max-width: 620px), (pointer: coarse) {
     .touch { display: grid; }
     .hint { display: none; }
+    body {
+      align-items: flex-start;
+    }
+    .frame {
+      padding-top: 20px;
+    }
   }
 </style>
 </head>
@@ -718,7 +729,8 @@
     }
   });
 
-  document.getElementById('touch').addEventListener('click', e => {
+  document.getElementById('touch').addEventListener('pointerdown', e => {
+    e.preventDefault();
     const b = e.target.closest('button');
     if (b) action(b.dataset.act);
   });
@@ -752,11 +764,20 @@
   // responsive scaling
   function fit() {
     const frame = document.getElementById('frame');
+    const touch = document.getElementById('touch');
+    const touchVisible = getComputedStyle(touch).display !== 'none';
+    const touchHeight = touchVisible ? touch.getBoundingClientRect().height : 0;
+    const reservedBottom = touchVisible ? touchHeight + 42 : 0;
+    const topSpace = touchVisible ? 24 : 0;
+
     frame.style.transform = 'scale(1)';
+    frame.style.transformOrigin = touchVisible ? 'top center' : 'center';
+    frame.style.marginTop = touchVisible ? topSpace + 'px' : '0';
+
     const rect = frame.getBoundingClientRect();
     const scale = Math.min(
       window.innerWidth / (rect.width + 32),
-      (window.innerHeight - 120) / (rect.height + 16),
+      (window.innerHeight - reservedBottom - topSpace) / (rect.height + 16),
       1.2
     );
     frame.style.transform = 'scale(' + Math.max(0.5, scale) + ')';
