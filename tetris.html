@@ -170,11 +170,17 @@
   /* Mobile touch controls */
   .touch {
     display: none;
+    position: fixed;
+    left: 50%;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-width: 420px;
     margin-top: 14px;
-    width: 100%;
     gap: 8px;
     grid-template-columns: repeat(4, 1fr);
+    transform: translateX(-50%);
     touch-action: none;
+    z-index: 20;
   }
   .touch button {
     font-family: 'Orbitron', sans-serif;
@@ -186,6 +192,8 @@
     border-radius: 12px;
     padding: 16px 0;
     cursor: pointer;
+    min-width: 0;
+    overflow: hidden;
     touch-action: manipulation;
     user-select: none;
     -webkit-user-select: none;
@@ -200,6 +208,20 @@
     color: rgba(255,255,255,0.4);
     text-align: center;
     line-height: 1.8;
+  }
+
+  .best {
+    margin-top: 7px;
+    font-size: 10px;
+    line-height: 1.2;
+    color: rgba(255,255,255,0.62);
+  }
+  .best span {
+    display: block;
+    margin-top: 3px;
+    font-size: 13px;
+    font-weight: 900;
+    color: #7df9ff;
   }
 
   @media (max-width: 620px), (pointer: coarse) {
@@ -229,6 +251,7 @@
       <div class="panel stat">
         <div class="label">Score</div>
         <div class="num" id="score" style="font-size:18px;">0</div>
+        <div class="best">Best<span id="bestScore">0</span></div>
       </div>
     </div>
 
@@ -261,7 +284,7 @@
   </div>
 
   <!-- Touch controls (mobile) -->
-  <div class="touch" id="touch" style="position:fixed;bottom:14px;left:14px;right:14px;max-width:420px;margin:0 auto;">
+  <div class="touch" id="touch">
     <button data-act="left">◀</button>
     <button data-act="rotate">⟳</button>
     <button data-act="right">▶</button>
@@ -277,6 +300,7 @@
 <script>
 (() => {
   const COLS = 10, ROWS = 20, CELL = 30;
+  const HIGH_SCORE_KEY = 'tetrisHighScore';
   const board = document.getElementById('board');
   const ctx = board.getContext('2d');
 
@@ -303,13 +327,30 @@
   const TYPES = ['I','O','T','S','Z','J','L'];
 
   let grid, current, nextQueue, holdType, canHold;
-  let score, lines, level, goal, dropInterval, dropTimer, lastTime;
+  let score, bestScore, lines, level, goal, dropInterval, dropTimer, lastTime;
   let running = false, paused = false, gameOver = false;
   let bag = [];
   let clearing = null;      // line-clear animation state
   let particles = [];       // burst particles
 
   const $ = id => document.getElementById(id);
+
+  function loadBestScore() {
+    try {
+      const saved = Number(localStorage.getItem(HIGH_SCORE_KEY));
+      return Number.isFinite(saved) ? saved : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function saveBestScore(value) {
+    try {
+      localStorage.setItem(HIGH_SCORE_KEY, String(value));
+    } catch {
+      // Storage may be unavailable in private browsing; the game still works.
+    }
+  }
 
   // ---- 7-bag randomizer ----
   function refillBag() {
@@ -336,7 +377,7 @@
     nextQueue = [nextType(), nextType(), nextType()];
     holdType = null;
     canHold = true;
-    score = 0; lines = 0; level = 1; goal = 5;
+    score = 0; bestScore = loadBestScore(); lines = 0; level = 1; goal = 5;
     dropInterval = 800;
     running = true; paused = false; gameOver = false;
     clearing = null; particles = [];
@@ -415,6 +456,7 @@
       current.y++; dist++;
     }
     score += dist * 2;
+    updateUI();
     lock();
   }
 
@@ -507,10 +549,11 @@
   }
 
   function endGame() {
+    updateUI();
     running = false;
     gameOver = true;
     $('ovTitle').textContent = 'GAME OVER';
-    $('ovSub').innerHTML = 'スコア: ' + score + '<br>ライン: ' + lines;
+    $('ovSub').innerHTML = 'スコア: ' + score + '<br>ベスト: ' + bestScore + '<br>ライン: ' + lines;
     $('startBtn').textContent = 'RETRY';
     $('overlay').classList.remove('hidden');
   }
@@ -656,7 +699,12 @@
   function drawHold() { drawMini($('holdCanvas'), holdType); }
 
   function updateUI() {
+    if (score > bestScore) {
+      bestScore = score;
+      saveBestScore(bestScore);
+    }
     $('score').textContent = score;
+    $('bestScore').textContent = bestScore;
     $('lines').textContent = lines;
     $('level').textContent = level;
     $('goal').textContent = goal;
@@ -758,6 +806,12 @@
 
   // initial board grid render
   grid = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+  score = 0;
+  bestScore = loadBestScore();
+  lines = 0;
+  level = 1;
+  goal = 5;
+  updateUI();
   drawBoard();
   drawHold();
 
@@ -769,6 +823,7 @@
     const touchHeight = touchVisible ? touch.getBoundingClientRect().height : 0;
     const reservedBottom = touchVisible ? touchHeight + 42 : 0;
     const topSpace = touchVisible ? 24 : 0;
+    const viewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
 
     frame.style.transform = 'scale(1)';
     frame.style.transformOrigin = touchVisible ? 'top center' : 'center';
@@ -777,12 +832,16 @@
     const rect = frame.getBoundingClientRect();
     const scale = Math.min(
       window.innerWidth / (rect.width + 32),
-      (window.innerHeight - reservedBottom - topSpace) / (rect.height + 16),
+      (viewportHeight - reservedBottom - topSpace) / (rect.height + 16),
       1.2
     );
     frame.style.transform = 'scale(' + Math.max(0.5, scale) + ')';
   }
   window.addEventListener('resize', fit);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', fit);
+    window.visualViewport.addEventListener('scroll', fit);
+  }
   fit();
 })();
 </script>
