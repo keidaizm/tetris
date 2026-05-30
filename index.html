@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TETRIS</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --bg-1: #4a1d96;
+    --bg-2: #2a0a5e;
+    --panel: rgba(10, 4, 30, 0.55);
+    --grid-line: rgba(255,255,255,0.05);
+    --board-bg: rgba(8, 2, 22, 0.85);
+    --accent: #ffffff;
+  }
+
+  html, body {
+    height: 100%;
+    font-family: 'Orbitron', sans-serif;
+    color: #fff;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 40%, var(--bg-1), var(--bg-2) 70%, #11032e 100%);
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+
+  /* subtle vignette */
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    background: radial-gradient(circle at center, transparent 55%, rgba(0,0,0,0.45));
+    pointer-events: none;
+  }
+
+  .frame {
+    display: flex;
+    gap: 14px;
+    padding: 16px;
+    align-items: flex-start;
+    transform-origin: center;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 96px;
+  }
+
+  .label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: rgba(255,255,255,0.55);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 10px;
+    backdrop-filter: blur(4px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 8px 24px rgba(0,0,0,0.3);
+  }
+
+  .mini-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: var(--board-bg);
+    border-radius: 8px;
+  }
+
+  .stat {
+    text-align: center;
+  }
+  .stat .num {
+    font-size: 26px;
+    font-weight: 900;
+    line-height: 1;
+    text-shadow: 0 0 12px rgba(120,200,255,0.6);
+  }
+  .stat.goal .num { color: #ffe066; text-shadow: 0 0 12px rgba(255,200,40,0.7); }
+
+  /* Board */
+  .board-wrap {
+    position: relative;
+    background: var(--board-bg);
+    border-radius: 16px;
+    padding: 8px;
+    border: 2px solid rgba(255,255,255,0.12);
+    box-shadow:
+      0 0 0 4px rgba(0,0,0,0.4),
+      0 20px 50px rgba(0,0,0,0.5),
+      inset 0 0 40px rgba(0,0,0,0.6);
+  }
+
+  #board {
+    display: block;
+    border-radius: 8px;
+  }
+
+  .topbar {
+    position: absolute;
+    top: -34px;
+    left: 0; right: 0;
+    display: flex;
+    justify-content: center;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #fff;
+    text-shadow: 0 0 14px rgba(120,200,255,0.7);
+  }
+
+  /* Overlay */
+  .overlay {
+    position: absolute;
+    inset: 8px;
+    border-radius: 8px;
+    background: rgba(5, 2, 18, 0.86);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    text-align: center;
+    backdrop-filter: blur(3px);
+    z-index: 5;
+  }
+  .overlay.hidden { display: none; }
+  .overlay .title {
+    font-size: 30px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    background: linear-gradient(90deg,#5ee7ff,#a78bff,#ff7ad9);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .overlay .sub { font-size: 13px; color: rgba(255,255,255,0.7); line-height: 1.7; letter-spacing: 1px; }
+  .btn {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 2px;
+    color: #11032e;
+    background: linear-gradient(180deg,#7df9ff,#3bb6ff);
+    border: none;
+    padding: 13px 30px;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(60,180,255,0.5);
+    transition: transform .12s, box-shadow .12s;
+  }
+  .btn:active { transform: scale(0.95); }
+
+  /* Mobile touch controls */
+  .touch {
+    display: none;
+    margin-top: 14px;
+    width: 100%;
+    gap: 8px;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .touch button {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 12px;
+    padding: 16px 0;
+    cursor: pointer;
+  }
+  .touch button:active { background: rgba(255,255,255,0.22); }
+  .touch .wide { grid-column: span 2; }
+
+  .hint {
+    margin-top: 12px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: rgba(255,255,255,0.4);
+    text-align: center;
+    line-height: 1.8;
+  }
+
+  @media (max-width: 620px), (pointer: coarse) {
+    .touch { display: grid; }
+    .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="frame" id="frame">
+    <!-- Left: Hold -->
+    <div class="side">
+      <div class="panel">
+        <div class="label">Hold</div>
+        <canvas class="mini-canvas" id="holdCanvas" width="120" height="120"></canvas>
+      </div>
+      <div class="panel stat goal">
+        <div class="label">Level</div>
+        <div class="num" id="level">1</div>
+      </div>
+      <div class="panel stat">
+        <div class="label">Score</div>
+        <div class="num" id="score" style="font-size:18px;">0</div>
+      </div>
+    </div>
+
+    <!-- Center: Board -->
+    <div class="board-wrap">
+      <div class="topbar"><span id="lines">0</span></div>
+      <canvas id="board" width="300" height="600"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="title" id="ovTitle">TETRIS</div>
+        <div class="sub" id="ovSub">次のブロックが見えるシンプルなテトリス</div>
+        <button class="btn" id="startBtn">START</button>
+      </div>
+    </div>
+
+    <!-- Right: Next -->
+    <div class="side">
+      <div class="panel">
+        <div class="label">Next</div>
+        <canvas class="mini-canvas" id="nextCanvas" width="120" height="120"></canvas>
+      </div>
+      <div class="panel">
+        <div class="label">Next 2</div>
+        <canvas class="mini-canvas" id="next2Canvas" width="120" height="120"></canvas>
+      </div>
+      <div class="panel stat goal">
+        <div class="label">Goal</div>
+        <div class="num" id="goal">5</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Touch controls (mobile) -->
+  <div class="touch" id="touch" style="position:fixed;bottom:14px;left:14px;right:14px;max-width:420px;margin:0 auto;">
+    <button data-act="left">◀</button>
+    <button data-act="rotate">⟳</button>
+    <button data-act="right">▶</button>
+    <button data-act="hold">H</button>
+    <button data-act="down" class="wide">▼ SOFT</button>
+    <button data-act="drop" class="wide">⤓ DROP</button>
+  </div>
+
+  <div class="hint">
+    ← → : 移動 ｜ ↑ : 回転 ｜ ↓ : ソフトドロップ ｜ SPACE : ハードドロップ ｜ C : ホールド ｜ P : 一時停止
+  </div>
+
+<script>
+(() => {
+  const COLS = 10, ROWS = 20, CELL = 30;
+  const board = document.getElementById('board');
+  const ctx = board.getContext('2d');
+
+  // colors approximate the glossy reference image
+  const COLORS = {
+    I: '#2ee6e6', // cyan
+    O: '#f7d038', // yellow
+    T: '#a64bf4', // purple
+    S: '#3ee06b', // green
+    Z: '#ff5454', // red
+    J: '#4a7bff', // blue
+    L: '#ff9b30'  // orange
+  };
+
+  const SHAPES = {
+    I: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+    O: [[1,1],[1,1]],
+    T: [[0,1,0],[1,1,1],[0,0,0]],
+    S: [[0,1,1],[1,1,0],[0,0,0]],
+    Z: [[1,1,0],[0,1,1],[0,0,0]],
+    J: [[1,0,0],[1,1,1],[0,0,0]],
+    L: [[0,0,1],[1,1,1],[0,0,0]]
+  };
+  const TYPES = ['I','O','T','S','Z','J','L'];
+
+  let grid, current, nextQueue, holdType, canHold;
+  let score, lines, level, goal, dropInterval, dropTimer, lastTime;
+  let running = false, paused = false, gameOver = false;
+  let bag = [];
+  let clearing = null;      // line-clear animation state
+  let particles = [];       // burst particles
+
+  const $ = id => document.getElementById(id);
+
+  // ---- 7-bag randomizer ----
+  function refillBag() {
+    bag = [...TYPES];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+  }
+  function nextType() {
+    if (bag.length === 0) refillBag();
+    return bag.pop();
+  }
+
+  function spawn(type) {
+    const shape = SHAPES[type].map(r => r.slice());
+    const x = Math.floor((COLS - shape[0].length) / 2);
+    return { type, shape, x, y: type === 'I' ? -1 : 0 };
+  }
+
+  function newGame() {
+    grid = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+    bag = [];
+    nextQueue = [nextType(), nextType(), nextType()];
+    holdType = null;
+    canHold = true;
+    score = 0; lines = 0; level = 1; goal = 5;
+    dropInterval = 800;
+    running = true; paused = false; gameOver = false;
+    clearing = null; particles = [];
+    takeNext();
+    updateUI();
+    lastTime = performance.now();
+    dropTimer = 0;
+    requestAnimationFrame(loop);
+  }
+
+  function takeNext() {
+    const type = nextQueue.shift();
+    nextQueue.push(nextType());
+    current = spawn(type);
+    canHold = true;
+    if (collides(current.shape, current.x, current.y)) {
+      endGame();
+    }
+    drawNext();
+  }
+
+  function collides(shape, px, py) {
+    for (let r = 0; r < shape.length; r++) {
+      for (let c = 0; c < shape[r].length; c++) {
+        if (!shape[r][c]) continue;
+        const x = px + c, y = py + r;
+        if (x < 0 || x >= COLS || y >= ROWS) return true;
+        if (y >= 0 && grid[y][x]) return true;
+      }
+    }
+    return false;
+  }
+
+  function rotate(shape) {
+    const n = shape.length;
+    const res = Array.from({length: n}, () => Array(n).fill(0));
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        res[c][n - 1 - r] = shape[r][c];
+    return res;
+  }
+
+  function tryRotate() {
+    if (current.type === 'O') return;
+    const rotated = rotate(current.shape);
+    // wall kicks
+    for (const dx of [0, -1, 1, -2, 2]) {
+      if (!collides(rotated, current.x + dx, current.y)) {
+        current.shape = rotated;
+        current.x += dx;
+        return;
+      }
+    }
+  }
+
+  function move(dx) {
+    if (!collides(current.shape, current.x + dx, current.y)) {
+      current.x += dx;
+    }
+  }
+
+  function softDrop() {
+    if (!collides(current.shape, current.x, current.y + 1)) {
+      current.y++;
+      score += 1;
+      updateUI();
+    } else {
+      lock();
+    }
+    dropTimer = 0;
+  }
+
+  function hardDrop() {
+    let dist = 0;
+    while (!collides(current.shape, current.x, current.y + 1)) {
+      current.y++; dist++;
+    }
+    score += dist * 2;
+    lock();
+  }
+
+  function hold() {
+    if (!canHold) return;
+    if (holdType === null) {
+      holdType = current.type;
+      takeNext();
+    } else {
+      const t = holdType;
+      holdType = current.type;
+      current = spawn(t);
+    }
+    canHold = false;
+    drawHold();
+  }
+
+  function lock() {
+    for (let r = 0; r < current.shape.length; r++) {
+      for (let c = 0; c < current.shape[r].length; c++) {
+        if (current.shape[r][c]) {
+          const y = current.y + r, x = current.x + c;
+          if (y >= 0) grid[y][x] = current.type;
+        }
+      }
+    }
+    // detect full rows
+    const full = [];
+    for (let r = 0; r < ROWS; r++) {
+      if (grid[r].every(cell => cell)) full.push(r);
+    }
+    if (full.length > 0) {
+      startClear(full);          // play effect, then finalize
+    } else {
+      takeNext();
+    }
+  }
+
+  // begin the line-clear animation
+  function startClear(rows) {
+    current = null;              // hide active piece during effect
+    spawnParticles(rows);
+    clearing = { rows, time: 0, duration: 420 };
+  }
+
+  // actually remove the rows + apply scoring (called when effect finishes)
+  function finishClear(rows) {
+    rows.sort((a, b) => a - b);
+    for (const r of rows) {
+      grid.splice(r, 1);
+      grid.unshift(Array(COLS).fill(null));
+    }
+    const cleared = rows.length;
+    const points = [0, 100, 300, 500, 800][cleared];
+    score += points * level;
+    lines += cleared;
+    goal -= cleared;
+    if (goal <= 0) {
+      level++;
+      goal += 5;
+      dropInterval = Math.max(80, 800 - (level - 1) * 70);
+    }
+    updateUI();
+    clearing = null;
+    takeNext();
+  }
+
+  // create a burst of colored particles from each cleared cell
+  function spawnParticles(rows) {
+    for (const r of rows) {
+      for (let c = 0; c < COLS; c++) {
+        const type = grid[r][c];
+        if (!type) continue;
+        const cx = c * CELL + CELL / 2;
+        const cy = r * CELL + CELL / 2;
+        const count = 3;
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: cx, y: cy,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6 - 2,
+            life: 1,
+            decay: 0.02 + Math.random() * 0.02,
+            size: 4 + Math.random() * 5,
+            color: COLORS[type]
+          });
+        }
+      }
+    }
+  }
+
+  function endGame() {
+    running = false;
+    gameOver = true;
+    $('ovTitle').textContent = 'GAME OVER';
+    $('ovSub').innerHTML = 'スコア: ' + score + '<br>ライン: ' + lines;
+    $('startBtn').textContent = 'RETRY';
+    $('overlay').classList.remove('hidden');
+  }
+
+  // ---- rendering ----
+  function drawCell(c, x, y, size, ghost = false) {
+    const px = x * size, py = y * size;
+    const color = COLORS[c];
+    if (ghost) {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px + 2, py + 2, size - 4, size - 4);
+      ctx.globalAlpha = 1;
+      return;
+    }
+    // base
+    ctx.fillStyle = color;
+    ctx.fillRect(px, py, size, size);
+    // glossy highlight (top-left)
+    const g = ctx.createLinearGradient(px, py, px + size, py + size);
+    g.addColorStop(0, 'rgba(255,255,255,0.55)');
+    g.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+    g.addColorStop(1, 'rgba(0,0,0,0.25)');
+    ctx.fillStyle = g;
+    ctx.fillRect(px, py, size, size);
+    // bevel borders
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.fillRect(px, py, size, 3);
+    ctx.fillRect(px, py, 3, size);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(px, py + size - 3, size, 3);
+    ctx.fillRect(px + size - 3, py, 3, size);
+    // outline
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(px + 0.5, py + 0.5, size - 1, size - 1);
+  }
+
+  function drawBoard() {
+    ctx.clearRect(0, 0, board.width, board.height);
+    // grid background
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.strokeRect(c * CELL + 0.5, r * CELL + 0.5, CELL, CELL);
+      }
+    }
+    // settled
+    const clearRows = clearing ? clearing.rows : [];
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (grid[r][c]) drawCell(grid[r][c], c, r, CELL);
+      }
+    }
+
+    // line-clear flash overlay
+    if (clearing) {
+      const t = clearing.time / clearing.duration;     // 0 -> 1
+      // bright pulse that fades out
+      const flash = Math.sin(t * Math.PI);              // 0 -> 1 -> 0
+      ctx.save();
+      for (const r of clearRows) {
+        const py = r * CELL;
+        // white sweep
+        ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * flash) + ')';
+        ctx.fillRect(0, py, COLS * CELL, CELL);
+        // glow lines top & bottom
+        ctx.fillStyle = 'rgba(180,240,255,' + (0.9 * flash) + ')';
+        ctx.fillRect(0, py - 2, COLS * CELL, 2);
+        ctx.fillRect(0, py + CELL, COLS * CELL, 2);
+      }
+      ctx.restore();
+    }
+
+    drawParticles();
+
+    if (!current) return;
+    // ghost
+    let gy = current.y;
+    while (!collides(current.shape, current.x, gy + 1)) gy++;
+    for (let r = 0; r < current.shape.length; r++)
+      for (let c = 0; c < current.shape[r].length; c++)
+        if (current.shape[r][c] && gy + r >= 0)
+          drawCell(current.type, current.x + c, gy + r, CELL, true);
+    // active
+    for (let r = 0; r < current.shape.length; r++)
+      for (let c = 0; c < current.shape[r].length; c++)
+        if (current.shape[r][c] && current.y + r >= 0)
+          drawCell(current.type, current.x + c, current.y + r, CELL);
+  }
+
+  function drawParticles() {
+    if (particles.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      const s = p.size * p.life;
+      ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawMini(canvas, type) {
+    const c = canvas.getContext('2d');
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    if (!type) return;
+    const shape = SHAPES[type];
+    const size = 22;
+    const w = shape[0].length, h = shape.length;
+    const offX = (canvas.width - w * size) / 2;
+    const offY = (canvas.height - h * size) / 2;
+    for (let r = 0; r < h; r++) {
+      for (let col = 0; col < w; col++) {
+        if (!shape[r][col]) continue;
+        const px = offX + col * size, py = offY + r * size;
+        c.fillStyle = COLORS[type];
+        c.fillRect(px, py, size, size);
+        const g = c.createLinearGradient(px, py, px + size, py + size);
+        g.addColorStop(0, 'rgba(255,255,255,0.55)');
+        g.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+        g.addColorStop(1, 'rgba(0,0,0,0.25)');
+        c.fillStyle = g;
+        c.fillRect(px, py, size, size);
+        c.fillStyle = 'rgba(255,255,255,0.4)';
+        c.fillRect(px, py, size, 2); c.fillRect(px, py, 2, size);
+        c.fillStyle = 'rgba(0,0,0,0.3)';
+        c.fillRect(px, py + size - 2, size, 2); c.fillRect(px + size - 2, py, 2, size);
+        c.strokeStyle = 'rgba(0,0,0,0.35)';
+        c.strokeRect(px + 0.5, py + 0.5, size - 1, size - 1);
+      }
+    }
+  }
+
+  function drawNext() {
+    drawMini($('nextCanvas'), nextQueue[0]);
+    drawMini($('next2Canvas'), nextQueue[1]);
+  }
+  function drawHold() { drawMini($('holdCanvas'), holdType); }
+
+  function updateUI() {
+    $('score').textContent = score;
+    $('lines').textContent = lines;
+    $('level').textContent = level;
+    $('goal').textContent = goal;
+  }
+
+  function loop(time) {
+    if (!running) return;
+    const delta = time - lastTime;
+    lastTime = time;
+    if (!paused) {
+      if (clearing) {
+        // line-clear animation in progress: pause gravity
+        clearing.time += delta;
+        if (clearing.time >= clearing.duration) {
+          finishClear(clearing.rows);
+        }
+      } else if (current) {
+        dropTimer += delta;
+        if (dropTimer >= dropInterval) {
+          if (!collides(current.shape, current.x, current.y + 1)) {
+            current.y++;
+          } else {
+            lock();
+          }
+          dropTimer = 0;
+        }
+      }
+      updateParticles(delta);
+      drawBoard();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function updateParticles(delta) {
+    const step = delta / 16;
+    for (const p of particles) {
+      p.x += p.vx * step;
+      p.y += p.vy * step;
+      p.vy += 0.35 * step;   // gravity
+      p.life -= p.decay * step;
+    }
+    particles = particles.filter(p => p.life > 0);
+  }
+
+  // ---- input ----
+  function action(act) {
+    if (!running || paused || gameOver || clearing || !current) return;
+    switch (act) {
+      case 'left': move(-1); break;
+      case 'right': move(1); break;
+      case 'rotate': tryRotate(); break;
+      case 'down': softDrop(); break;
+      case 'drop': hardDrop(); break;
+      case 'hold': hold(); break;
+    }
+    drawBoard();
+  }
+
+  document.addEventListener('keydown', e => {
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+    if (e.key === 'p' || e.key === 'P') { togglePause(); return; }
+    if (!running || gameOver) return;
+    switch (e.key) {
+      case 'ArrowLeft': action('left'); break;
+      case 'ArrowRight': action('right'); break;
+      case 'ArrowUp': action('rotate'); break;
+      case 'ArrowDown': action('down'); break;
+      case ' ': action('drop'); break;
+      case 'c': case 'C': action('hold'); break;
+    }
+  });
+
+  document.getElementById('touch').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (b) action(b.dataset.act);
+  });
+
+  function togglePause() {
+    if (!running || gameOver) return;
+    paused = !paused;
+    if (paused) {
+      $('ovTitle').textContent = 'PAUSED';
+      $('ovSub').textContent = 'P キーで再開';
+      $('startBtn').textContent = 'RESUME';
+      $('overlay').classList.remove('hidden');
+    } else {
+      $('overlay').classList.add('hidden');
+      lastTime = performance.now();
+    }
+  }
+
+  $('startBtn').addEventListener('click', () => {
+    if (paused) { togglePause(); return; }
+    $('overlay').classList.add('hidden');
+    newGame();
+    drawHold();
+  });
+
+  // initial board grid render
+  grid = Array.from({length: ROWS}, () => Array(COLS).fill(null));
+  drawBoard();
+  drawHold();
+
+  // responsive scaling
+  function fit() {
+    const frame = document.getElementById('frame');
+    frame.style.transform = 'scale(1)';
+    const rect = frame.getBoundingClientRect();
+    const scale = Math.min(
+      window.innerWidth / (rect.width + 32),
+      (window.innerHeight - 120) / (rect.height + 16),
+      1.2
+    );
+    frame.style.transform = 'scale(' + Math.max(0.5, scale) + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+})();
+</script>
+</body>
+</html>
